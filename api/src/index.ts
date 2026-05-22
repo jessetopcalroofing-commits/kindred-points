@@ -47,6 +47,13 @@ app.get('/api/circles/:id', async (c) => {
   return c.json({ circle, members: members.results })
 })
 
+app.get('/api/circles/lookup/:code', async (c) => {
+  const circle = await c.env.DB.prepare('SELECT * FROM circles WHERE invite_code = ?').bind(c.req.param('code').toUpperCase()).first()
+  if (!circle) return c.json({ error: 'Invalid invite code' }, 404)
+  const members = await c.env.DB.prepare('SELECT id, name, avatar_emoji, role FROM members WHERE circle_id = ?').bind(circle.id).all()
+  return c.json({ circle: { id: circle.id, name: circle.name, type: circle.type }, members: members.results })
+})
+
 app.post('/api/circles/join', async (c) => {
   const { invite_code, name, avatar_emoji } = await c.req.json()
   const circle = await c.env.DB.prepare('SELECT * FROM circles WHERE invite_code = ?').bind(invite_code.toUpperCase()).first()

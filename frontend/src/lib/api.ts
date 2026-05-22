@@ -22,6 +22,9 @@ export const api = {
   getCircle: (id: string) =>
     request<{ circle: Circle; members: Member[] }>(`/circles/${id}`),
 
+  lookupCircle: (code: string) =>
+    request<{ circle: { id: string; name: string; type: string }; members: Array<{ id: string; name: string; avatar_emoji: string; role: string }> }>(`/circles/lookup/${code}`),
+
   updateCircle: (id: string, data: { name?: string; type?: string }) =>
     request<{ circle: Circle }>(`/circles/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
 
