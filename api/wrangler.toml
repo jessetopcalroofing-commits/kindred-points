@@ -1,8 +1,9 @@
 name = "relationship-credits-api"
 main = "src/index.ts"
 compatibility_date = "2024-12-01"
+account_id = "f3e9c158d0b5154b158e148d222eb265"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "relationship-credits"
-database_id = "local"
+database_id = "e6eb1e30-5450-493b-9085-987b44d01047"

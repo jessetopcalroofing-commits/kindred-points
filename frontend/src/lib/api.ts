@@ -1,4 +1,4 @@
-const BASE = import.meta.env.DEV ? '/api' : '/api'
+const BASE = import.meta.env.DEV ? '/api' : 'https://relationship-credits-api.jessepelayo.workers.dev/api'
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
