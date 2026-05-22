@@ -22,6 +22,12 @@ export const api = {
   getCircle: (id: string) =>
     request<{ circle: Circle; members: Member[] }>(`/circles/${id}`),
 
+  updateCircle: (id: string, data: { name?: string; type?: string }) =>
+    request<{ circle: Circle }>(`/circles/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+
+  deleteCircle: (id: string) =>
+    request<{ ok: boolean }>(`/circles/${id}`, { method: 'DELETE' }),
+
   getCredits: (circleId: string) =>
     request<{ credits: Credit[] }>(`/credits/${circleId}`),
 

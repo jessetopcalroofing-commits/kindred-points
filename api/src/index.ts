@@ -65,6 +65,36 @@ app.post('/api/circles/join', async (c) => {
   return c.json({ circle, member: { id: memberId, name } })
 })
 
+app.put('/api/circles/:id', async (c) => {
+  const { name, type } = await c.req.json()
+  const updates: string[] = []
+  const values: unknown[] = []
+  if (name) { updates.push('name = ?'); values.push(name) }
+  if (type) { updates.push('type = ?'); values.push(type) }
+  if (updates.length === 0) return c.json({ error: 'Nothing to update' }, 400)
+  values.push(c.req.param('id'))
+  await c.env.DB.prepare(`UPDATE circles SET ${updates.join(', ')} WHERE id = ?`).bind(...values).run()
+  const circle = await c.env.DB.prepare('SELECT * FROM circles WHERE id = ?').bind(c.req.param('id')).first()
+  return c.json({ circle })
+})
+
+app.delete('/api/circles/:id', async (c) => {
+  const circleId = c.req.param('id')
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM challenge_completions WHERE challenge_id IN (SELECT id FROM challenges WHERE circle_id = ?)').bind(circleId),
+    c.env.DB.prepare('DELETE FROM challenges WHERE circle_id = ?').bind(circleId),
+    c.env.DB.prepare('DELETE FROM milestones WHERE circle_id = ?').bind(circleId),
+    c.env.DB.prepare('DELETE FROM moods WHERE circle_id = ?').bind(circleId),
+    c.env.DB.prepare('DELETE FROM gratitudes WHERE circle_id = ?').bind(circleId),
+    c.env.DB.prepare('DELETE FROM ious WHERE circle_id = ?').bind(circleId),
+    c.env.DB.prepare('DELETE FROM credits WHERE circle_id = ?').bind(circleId),
+    c.env.DB.prepare('DELETE FROM streaks WHERE circle_id = ?').bind(circleId),
+    c.env.DB.prepare('DELETE FROM members WHERE circle_id = ?').bind(circleId),
+    c.env.DB.prepare('DELETE FROM circles WHERE id = ?').bind(circleId),
+  ])
+  return c.json({ ok: true })
+})
+
 // ── Credits ──
 
 app.post('/api/credits', async (c) => {
