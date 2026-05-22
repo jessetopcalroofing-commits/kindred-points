@@ -21,6 +21,7 @@ export default function LogCredit() {
   const [members, setMembers] = useState<Member[]>([])
   const [forMemberId, setForMemberId] = useState('')
   const [category, setCategory] = useState('small')
+  const [loveLanguage, setLoveLanguage] = useState('')
   const [description, setDescription] = useState('')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
@@ -45,6 +46,7 @@ export default function LogCredit() {
         for_member_id: forMemberId,
         category,
         description: description.trim(),
+        love_language: loveLanguage || undefined,
       })
       setSuccess(true)
       setTimeout(() => navigate('/dashboard'), 1500)
@@ -131,6 +133,29 @@ export default function LogCredit() {
               <span className="text-xl">{c.emoji}</span>
               <span className="font-medium">{c.label}</span>
               <span className="text-[10px] opacity-70">+{c.points}pt</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-warm-700 mb-2">Love Language (optional)</label>
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { id: 'words', label: '💬 Words', full: 'Words of Affirmation' },
+            { id: 'service', label: '🛠️ Service', full: 'Acts of Service' },
+            { id: 'time', label: '⏰ Time', full: 'Quality Time' },
+            { id: 'gifts', label: '🎁 Gifts', full: 'Gifts' },
+            { id: 'touch', label: '🤗 Touch', full: 'Physical Touch' },
+          ].map((ll) => (
+            <button
+              key={ll.id}
+              onClick={() => setLoveLanguage(loveLanguage === ll.id ? '' : ll.id)}
+              className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
+                loveLanguage === ll.id ? 'bg-rose-100 border-rose-300 text-rose-700' : 'bg-white border-warm-200 text-warm-500 hover:bg-warm-100'
+              }`}
+            >
+              {ll.label}
             </button>
           ))}
         </div>

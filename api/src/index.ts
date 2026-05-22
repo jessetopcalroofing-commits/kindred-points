@@ -68,14 +68,14 @@ app.post('/api/circles/join', async (c) => {
 // ── Credits ──
 
 app.post('/api/credits', async (c) => {
-  const { circle_id, from_member_id, for_member_id, category, description, points } = await c.req.json()
+  const { circle_id, from_member_id, for_member_id, category, description, points, love_language } = await c.req.json()
   const creditId = uid()
   const tierPoints = points || { small: 1, medium: 3, big: 5, epic: 10 }[category as string] || 1
 
   await c.env.DB.batch([
     c.env.DB.prepare(
-      'INSERT INTO credits (id, circle_id, from_member_id, for_member_id, category, description, points) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).bind(creditId, circle_id, from_member_id, for_member_id, category, description, tierPoints),
+      'INSERT INTO credits (id, circle_id, from_member_id, for_member_id, category, description, points, love_language) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(creditId, circle_id, from_member_id, for_member_id, category, description, tierPoints, love_language || null),
     c.env.DB.prepare(
       'UPDATE members SET total_given = total_given + ? WHERE id = ?'
     ).bind(tierPoints, from_member_id),
@@ -88,6 +88,7 @@ app.post('/api/credits', async (c) => {
     ).bind(circle_id, from_member_id),
   ])
 
+  await checkMilestones(c.env.DB, circle_id)
   return c.json({ id: creditId, points: tierPoints })
 })
 
@@ -175,6 +176,216 @@ app.put('/api/ious/:id/fulfill', async (c) => {
   ])
 
   return c.json({ ok: true, credit_id: creditId })
+})
+
+// ── Gratitude ──
+
+app.post('/api/gratitudes', async (c) => {
+  const { circle_id, member_id, for_member_id, message } = await c.req.json()
+  const id = uid()
+  await c.env.DB.prepare(
+    'INSERT INTO gratitudes (id, circle_id, member_id, for_member_id, message) VALUES (?, ?, ?, ?, ?)'
+  ).bind(id, circle_id, member_id, for_member_id, message).run()
+
+  await checkMilestones(c.env.DB, circle_id)
+  return c.json({ id })
+})
+
+app.get('/api/gratitudes/:circleId', async (c) => {
+  const gratitudes = await c.env.DB.prepare(`
+    SELECT g.*, m.name as member_name, m.avatar_emoji as member_emoji,
+      fm.name as for_name, fm.avatar_emoji as for_emoji
+    FROM gratitudes g
+    JOIN members m ON g.member_id = m.id
+    JOIN members fm ON g.for_member_id = fm.id
+    WHERE g.circle_id = ?
+    ORDER BY g.created_at DESC
+    LIMIT 50
+  `).bind(c.req.param('circleId')).all()
+  return c.json({ gratitudes: gratitudes.results })
+})
+
+// ── Mood Check-ins ──
+
+app.post('/api/moods', async (c) => {
+  const { circle_id, member_id, mood, energy, note } = await c.req.json()
+  const id = uid()
+  await c.env.DB.prepare(
+    'INSERT INTO moods (id, circle_id, member_id, mood, energy, note) VALUES (?, ?, ?, ?, ?, ?)'
+  ).bind(id, circle_id, member_id, mood, energy || 3, note || null).run()
+  return c.json({ id })
+})
+
+app.get('/api/moods/:circleId', async (c) => {
+  const moods = await c.env.DB.prepare(`
+    SELECT mo.*, m.name, m.avatar_emoji
+    FROM moods mo
+    JOIN members m ON mo.member_id = m.id
+    WHERE mo.circle_id = ?
+    ORDER BY mo.created_at DESC
+    LIMIT 30
+  `).bind(c.req.param('circleId')).all()
+  return c.json({ moods: moods.results })
+})
+
+app.get('/api/moods/:circleId/today', async (c) => {
+  const moods = await c.env.DB.prepare(`
+    SELECT mo.*, m.name, m.avatar_emoji
+    FROM moods mo
+    JOIN members m ON mo.member_id = m.id
+    WHERE mo.circle_id = ? AND DATE(mo.created_at) = DATE('now')
+    ORDER BY mo.created_at DESC
+  `).bind(c.req.param('circleId')).all()
+  return c.json({ moods: moods.results })
+})
+
+// ── Challenges ──
+
+const CHALLENGE_POOL = [
+  { title: 'Words of Affirmation', description: 'Write a heartfelt note or text telling them 3 things you love about them.', love_language: 'words', difficulty: 'easy' },
+  { title: 'Surprise Act of Service', description: 'Do one of their chores without being asked — before they notice it needs doing.', love_language: 'service', difficulty: 'easy' },
+  { title: 'Quality Time Hour', description: 'Spend one hour together with phones completely put away. Be fully present.', love_language: 'time', difficulty: 'medium' },
+  { title: 'Thoughtful Gift', description: "Get them something small that shows you've been paying attention to what they like.", love_language: 'gifts', difficulty: 'medium' },
+  { title: 'Physical Connection', description: 'Give a 10-minute massage, hold hands on a walk, or just sit close and be together.', love_language: 'touch', difficulty: 'easy' },
+  { title: 'Memory Lane', description: 'Look through old photos together and talk about your favorite shared memories.', love_language: 'time', difficulty: 'easy' },
+  { title: 'Cook Their Favorite', description: "Make their favorite meal from scratch — bonus if it's something you've never tried before.", love_language: 'service', difficulty: 'medium' },
+  { title: 'Gratitude Flood', description: 'Send 5 separate messages throughout the day — each one a different thing you appreciate about them.', love_language: 'words', difficulty: 'easy' },
+  { title: 'Adventure Date', description: 'Plan a date doing something neither of you has done before. Step outside your comfort zone together.', love_language: 'time', difficulty: 'hard' },
+  { title: 'Love Letter', description: 'Write a real, handwritten letter about what they mean to you. Give it to them in person.', love_language: 'words', difficulty: 'hard' },
+  { title: 'Take Over Their Day', description: 'Handle all their responsibilities for a day so they can fully relax.', love_language: 'service', difficulty: 'hard' },
+  { title: 'Wish List Surprise', description: "Pick something from their wish list (or something they mentioned wanting) and make it happen.", love_language: 'gifts', difficulty: 'hard' },
+  { title: 'Morning Kindness', description: 'Wake up before them and prepare something that makes their morning easier or happier.', love_language: 'service', difficulty: 'medium' },
+  { title: 'Dream Talk', description: 'Have a conversation about your dreams and goals — where you want to be in 5 years, together.', love_language: 'time', difficulty: 'medium' },
+  { title: 'Compliment Streak', description: 'Give them a genuine, specific compliment every day for the rest of the week.', love_language: 'words', difficulty: 'medium' },
+]
+
+app.post('/api/challenges/:circleId/generate', async (c) => {
+  const circleId = c.req.param('circleId')
+  const existing = await c.env.DB.prepare(
+    "SELECT * FROM challenges WHERE circle_id = ? AND status = 'active'"
+  ).bind(circleId).all()
+
+  if ((existing.results?.length || 0) >= 3) {
+    return c.json({ error: 'You already have 3 active challenges' }, 400)
+  }
+
+  const usedTitles = (existing.results || []).map((e) => (e as { title: string }).title)
+  const available = CHALLENGE_POOL.filter((ch) => !usedTitles.includes(ch.title))
+  const pick = available[Math.floor(Math.random() * available.length)]
+
+  const id = uid()
+  const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+
+  await c.env.DB.prepare(
+    'INSERT INTO challenges (id, circle_id, title, description, love_language, difficulty, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).bind(id, circleId, pick.title, pick.description, pick.love_language, pick.difficulty, expires).run()
+
+  return c.json({ challenge: { id, ...pick, expires_at: expires, status: 'active' } })
+})
+
+app.get('/api/challenges/:circleId', async (c) => {
+  const challenges = await c.env.DB.prepare(`
+    SELECT ch.*,
+      (SELECT COUNT(*) FROM challenge_completions cc WHERE cc.challenge_id = ch.id) as completions
+    FROM challenges ch
+    WHERE ch.circle_id = ?
+    ORDER BY ch.started_at DESC
+    LIMIT 20
+  `).bind(c.req.param('circleId')).all()
+  return c.json({ challenges: challenges.results })
+})
+
+app.post('/api/challenges/:id/complete', async (c) => {
+  const { member_id, note } = await c.req.json()
+  const id = uid()
+  await c.env.DB.prepare(
+    'INSERT INTO challenge_completions (id, challenge_id, member_id, note) VALUES (?, ?, ?, ?)'
+  ).bind(id, c.req.param('id'), member_id, note || null).run()
+
+  const challenge = await c.env.DB.prepare('SELECT * FROM challenges WHERE id = ?').bind(c.req.param('id')).first()
+  if (challenge) {
+    const completions = await c.env.DB.prepare(
+      'SELECT COUNT(*) as count FROM challenge_completions WHERE challenge_id = ?'
+    ).bind(c.req.param('id')).first()
+    const members = await c.env.DB.prepare(
+      'SELECT COUNT(*) as count FROM members WHERE circle_id = ?'
+    ).bind(challenge.circle_id).first()
+    if (completions && members && (completions.count as number) >= (members.count as number)) {
+      await c.env.DB.prepare("UPDATE challenges SET status = 'completed' WHERE id = ?").bind(c.req.param('id')).run()
+    }
+  }
+
+  return c.json({ ok: true })
+})
+
+// ── Love Language Insights ──
+
+app.get('/api/love-languages/:circleId', async (c) => {
+  const breakdown = await c.env.DB.prepare(`
+    SELECT love_language, COUNT(*) as count, SUM(points) as total_points,
+      for_member_id, m.name as for_name
+    FROM credits c
+    JOIN members m ON c.for_member_id = m.id
+    WHERE c.circle_id = ? AND c.love_language IS NOT NULL
+    GROUP BY love_language, for_member_id
+    ORDER BY count DESC
+  `).bind(c.req.param('circleId')).all()
+
+  const overall = await c.env.DB.prepare(`
+    SELECT love_language, COUNT(*) as count
+    FROM credits
+    WHERE circle_id = ? AND love_language IS NOT NULL
+    GROUP BY love_language
+    ORDER BY count DESC
+  `).bind(c.req.param('circleId')).all()
+
+  return c.json({ by_member: breakdown.results, overall: overall.results })
+})
+
+// ── Milestones ──
+
+async function checkMilestones(db: D1Database, circleId: string) {
+  const [credits, gratitudes, existingMilestones] = await Promise.all([
+    db.prepare('SELECT COUNT(*) as count FROM credits WHERE circle_id = ?').bind(circleId).first(),
+    db.prepare('SELECT COUNT(*) as count FROM gratitudes WHERE circle_id = ?').bind(circleId).first(),
+    db.prepare('SELECT type FROM milestones WHERE circle_id = ?').bind(circleId).all(),
+  ])
+
+  const achieved = new Set((existingMilestones.results || []).map((m) => (m as { type: string }).type))
+  const creditCount = (credits?.count as number) || 0
+  const gratitudeCount = (gratitudes?.count as number) || 0
+  const newMilestones: Array<{ type: string; title: string; description: string; icon: string }> = []
+
+  const thresholds = [
+    { type: 'credits_1', count: 1, check: creditCount, title: 'First Spark', description: 'Logged your very first credit together!', icon: '✨' },
+    { type: 'credits_10', count: 10, check: creditCount, title: 'Getting Warmer', description: '10 credits exchanged — kindness is becoming a habit!', icon: '🔥' },
+    { type: 'credits_50', count: 50, check: creditCount, title: 'Half Century', description: '50 credits! You really see each other.', icon: '🌟' },
+    { type: 'credits_100', count: 100, check: creditCount, title: 'Kindness Century', description: '100 credits — your love language is generosity.', icon: '💎' },
+    { type: 'gratitude_1', count: 1, check: gratitudeCount, title: 'Grateful Heart', description: 'Your first gratitude entry — noticing the good.', icon: '💛' },
+    { type: 'gratitude_10', count: 10, check: gratitudeCount, title: 'Gratitude Habit', description: '10 gratitude entries — appreciation is your superpower.', icon: '🌻' },
+    { type: 'gratitude_30', count: 30, check: gratitudeCount, title: 'Gratitude Master', description: '30 entries. You don\'t take each other for granted.', icon: '👑' },
+  ]
+
+  for (const t of thresholds) {
+    if (t.check >= t.count && !achieved.has(t.type)) {
+      newMilestones.push({ type: t.type, title: t.title, description: t.description, icon: t.icon })
+    }
+  }
+
+  for (const m of newMilestones) {
+    await db.prepare(
+      'INSERT INTO milestones (id, circle_id, type, title, description, icon) VALUES (?, ?, ?, ?, ?, ?)'
+    ).bind(uid(), circleId, m.type, m.title, m.description, m.icon).run()
+  }
+
+  return newMilestones
+}
+
+app.get('/api/milestones/:circleId', async (c) => {
+  const milestones = await c.env.DB.prepare(
+    'SELECT * FROM milestones WHERE circle_id = ? ORDER BY achieved_at DESC'
+  ).bind(c.req.param('circleId')).all()
+  return c.json({ milestones: milestones.results })
 })
 
 // ── Stats ──
