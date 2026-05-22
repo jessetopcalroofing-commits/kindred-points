@@ -1,0 +1,19 @@
+{
+  "name": "relationship-credits-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --persist-to .wrangler/state",
+    "db:init": "wrangler d1 execute relationship-credits --local --file=schema.sql",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "^4.12.22"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260522.1",
+    "typescript": "^6.0.3",
+    "wrangler": "^4.94.0"
+  }
+}
