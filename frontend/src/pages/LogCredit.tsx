@@ -73,6 +73,28 @@ export default function LogCredit() {
         <p className="text-sm text-warm-500">Acknowledge something kind someone did.</p>
       </div>
 
+      {members.length === 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-center">
+          <p className="text-amber-700 text-sm font-medium mb-1">No one else in your circle yet!</p>
+          <p className="text-amber-600 text-xs mb-3">Share your invite code so someone can join.</p>
+          <button
+            onClick={() => navigate('/settings')}
+            className="text-xs bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600 transition-colors"
+          >
+            Get Invite Code
+          </button>
+        </div>
+      )}
+
+      {members.length === 1 && (
+        <div className="flex items-center gap-3 bg-violet-50 border border-violet-200 rounded-xl px-4 py-3">
+          <span className="text-2xl">{members[0].avatar_emoji}</span>
+          <div>
+            <p className="text-sm font-medium text-violet-700">For {members[0].name}</p>
+          </div>
+        </div>
+      )}
+
       {members.length > 1 && (
         <div>
           <label className="block text-sm font-medium text-warm-700 mb-2">Who's it for?</label>
