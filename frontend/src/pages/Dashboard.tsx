@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, type Stats, type Credit } from '../lib/api'
 import { getSession } from '../lib/storage'
-import { TrendingUp, Flame, Trophy, Copy, Check } from 'lucide-react'
+import { TrendingUp, Flame, Trophy, Copy, Check, Share2 } from 'lucide-react'
 
 export default function Dashboard() {
   const [stats, setStats] = useState<Stats | null>(null)
@@ -30,6 +30,20 @@ export default function Dashboard() {
     setTimeout(() => setCopied(false), 2000)
   }
 
+  async function shareInvite() {
+    const url = `${window.location.origin}/?join=${inviteCode}`
+    const text = `Join my KindredPoints circle! Use code ${inviteCode} or click:`
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Join my KindredPoints circle', text, url })
+        return
+      } catch { /* user cancelled, fall through to clipboard */ }
+    }
+    navigator.clipboard.writeText(`${text}\n${url}`)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
   if (!stats) {
     return <div className="flex items-center justify-center py-20 text-warm-400">Loading...</div>
   }
@@ -40,13 +54,22 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       {inviteCode && (
-        <div className="bg-violet-50 border border-violet-200 rounded-2xl p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs text-violet-500 font-medium mb-0.5">Invite Code</p>
-            <p className="font-mono text-lg font-bold text-violet-700 tracking-widest">{inviteCode}</p>
+        <div className="bg-violet-50 border border-violet-200 rounded-2xl p-4">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <p className="text-xs text-violet-500 font-medium mb-0.5">Invite Code</p>
+              <p className="font-mono text-lg font-bold text-violet-700 tracking-widest">{inviteCode}</p>
+            </div>
+            <button onClick={copyCode} className="text-violet-500 hover:text-violet-700 transition-colors">
+              {copied ? <Check size={20} /> : <Copy size={20} />}
+            </button>
           </div>
-          <button onClick={copyCode} className="text-violet-500 hover:text-violet-700 transition-colors">
-            {copied ? <Check size={20} /> : <Copy size={20} />}
+          <button
+            onClick={shareInvite}
+            className="w-full flex items-center justify-center gap-2 bg-violet-600 hover:bg-violet-700 text-white py-2.5 rounded-xl text-sm font-medium transition-colors"
+          >
+            <Share2 size={16} />
+            {copied ? 'Link Copied!' : 'Share Invite Link'}
           </button>
         </div>
       )}

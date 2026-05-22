@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { setSession } from '../lib/storage'
 import { Heart, Users, Sparkles } from 'lucide-react'
@@ -18,6 +18,15 @@ export default function Home() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+
+  useEffect(() => {
+    const joinCode = searchParams.get('join')
+    if (joinCode) {
+      setInviteCode(joinCode.toUpperCase())
+      setMode('join')
+    }
+  }, [searchParams])
 
   async function handleCreate() {
     if (!name.trim() || !circleName.trim()) return
